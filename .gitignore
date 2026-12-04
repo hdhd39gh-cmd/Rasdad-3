@@ -1,0 +1,13 @@
+# migrations and seeds are source code here (root .gitignore ignores *.sql)
+!*.sql
+!supabase/**/*.sql
+node_modules/
+dist/
+coverage/
+.env
+.env.local
+.env.*.local
+supabase/.temp/
+supabase/.branches/
+test-results/
+playwright-report/
