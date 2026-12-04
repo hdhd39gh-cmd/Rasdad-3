@@ -1,10 +1,9 @@
 # نشر الواجهة على Render كموقع ثابت (Static Site)
-# عند الإنشاء من Blueprint اختاري مسار الملف: school-activity-platform/render.yaml
+# عند الإنشاء من Blueprint اختاري مسار الملف: render.yaml
 services:
   - type: web
     name: school-activity-platform
     runtime: static
-    rootDir: school-activity-platform
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
     pullRequestPreviewsEnabled: false
