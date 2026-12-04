@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { programSchema, reportSubmitSchema, reportDraftSchema, userSchema, codeSchema, setupSchema, linesToArray, emptyToNull } from '@/lib/validation';
+import { programSchema, reportSubmitSchema, reportDraftSchema, userSchema, codeSchema, setupSchema, activateSchema, loginSchema, linesToArray, emptyToNull } from '@/lib/validation';
 
 describe('التحقق من نموذج البرنامج', () => {
   it('يقبل برنامجًا صحيحًا', () => {
@@ -44,23 +44,30 @@ describe('التحقق من التقرير', () => {
   });
 });
 
-describe('التحقق من المستخدمات والرموز', () => {
-  it('المعلمة لا تحتاج بريدًا', () => {
-    expect(userSchema.safeParse({ full_name: 'نورة أحمد', role: 'teacher' }).success).toBe(true);
+describe('التحقق من المستخدمات والدخول برقم الهوية', () => {
+  it('إضافة مستخدمة تتطلب الاسم ورقم هوية صحيحًا', () => {
+    expect(userSchema.safeParse({ full_name: 'نورة أحمد', national_id: '1023456789', role: 'teacher' }).success).toBe(true);
+    expect(userSchema.safeParse({ full_name: 'نورة أحمد', national_id: '12345', role: 'teacher' }).success).toBe(false);
+    expect(userSchema.safeParse({ full_name: 'نورة أحمد', national_id: '3023456789', role: 'teacher' }).success).toBe(false);
   });
-  it('الأدوار الإدارية تتطلب بريدًا وكلمة مرور', () => {
-    expect(userSchema.safeParse({ full_name: 'سارة', role: 'coordinator' }).success).toBe(false);
-    expect(userSchema.safeParse({ full_name: 'سارة', role: 'coordinator', email: 's@x.org', password: 'Abcdefgh12' }).success).toBe(true);
+  it('يحول الأرقام العربية في رقم الهوية', () => {
+    expect(loginSchema.parse({ national_id: '١٠٢٣٤٥٦٧٨٩', password: 'x' }).national_id).toBe('1023456789');
   });
-  it('يوحد صيغة رمز الدخول ويرفض المحارف الملتبسة', () => {
-    expect(codeSchema.parse({ code: 'abcd-efgh-jkmn' }).code).toBe('ABCDEFGHJKMN');
-    expect(codeSchema.safeParse({ code: 'ABCD-EFGH-JK0O' }).success).toBe(false);
+  it('رمز التفعيل 8 محارف ويرفض الملتبسة', () => {
+    expect(codeSchema.parse({ code: 'abcd-efgh' }).code).toBe('ABCDEFGH');
+    expect(codeSchema.safeParse({ code: 'ABCD-EF0O' }).success).toBe(false);
   });
-  it('كلمة مرور الإعداد قوية ومتطابقة', () => {
-    const base = { setup_token: 'x'.repeat(40), full_name: 'المديرة', school_name: 'مدرسة', email: 'a@b.org' };
-    expect(setupSchema.safeParse({ ...base, password: 'short', confirm: 'short' }).success).toBe(false);
-    expect(setupSchema.safeParse({ ...base, password: 'Password123', confirm: 'Password124' }).success).toBe(false);
-    expect(setupSchema.safeParse({ ...base, password: 'Password123', confirm: 'Password123' }).success).toBe(true);
+  it('التفعيل يتطلب كلمة مرور قوية ومتطابقة', () => {
+    const base = { national_id: '1023456789', code: 'ABCD-EFGH' };
+    expect(activateSchema.safeParse({ ...base, password: 'short', confirm: 'short' }).success).toBe(false);
+    expect(activateSchema.safeParse({ ...base, password: 'abcdefgh', confirm: 'abcdefgh' }).success).toBe(false);
+    expect(activateSchema.safeParse({ ...base, password: 'نورة2026', confirm: 'نورة2026' }).success).toBe(true);
+    expect(activateSchema.safeParse({ ...base, password: 'Pass1234', confirm: 'Pass1235' }).success).toBe(false);
+  });
+  it('تسجيل مسؤولة المنصة أول مرة', () => {
+    const base = { full_name: 'المديرة', school_name: 'مدرسة', national_id: '1023456789', job_title: 'مديرة المدرسة' as const };
+    expect(setupSchema.safeParse({ ...base, password: 'Pass1234', confirm: 'Pass1234' }).success).toBe(true);
+    expect(setupSchema.safeParse({ ...base, job_title: 'معلمة', password: 'Pass1234', confirm: 'Pass1234' }).success).toBe(false);
   });
 });
 

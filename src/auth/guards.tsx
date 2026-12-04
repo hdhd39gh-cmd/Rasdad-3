@@ -6,10 +6,10 @@ import { ShieldAlert } from 'lucide-react';
 
 /** يتطلب جلسة صالحة وملفًا نشطًا */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { session, profile, loading } = useAuth();
+  const { session, profile, loading, manualSignOut } = useAuth();
   const loc = useLocation();
   if (loading) return <FullPageSpinner />;
-  if (!session || !profile) return <Navigate to="/login" replace state={{ from: loc.pathname }} />;
+  if (!session || !profile) return <Navigate to="/login" replace state={manualSignOut ? undefined : { from: loc.pathname }} />;
   return <>{children}</>;
 }
 

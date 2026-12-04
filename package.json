@@ -5,11 +5,13 @@
   "description": "منصة إدارة النشاط المدرسي — مدرسة ابتدائية بنات (React + Supabase)",
   "type": "module",
   "engines": {
-    "node": ">=20.19"
+    "node": ">=22.18"
   },
   "scripts": {
     "dev": "vite",
+    "dev:server": "node --watch --env-file-if-exists=.env server/index.ts",
     "build": "tsc -b && vite build",
+    "start": "node server/index.ts",
     "preview": "vite preview --port 4173",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run tests/unit",

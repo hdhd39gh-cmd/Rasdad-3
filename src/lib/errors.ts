@@ -1,4 +1,4 @@
-// تحويل الأخطاء (Supabase / PostgREST / الشبكة / Edge Functions) لرسائل عربية مفهومة
+// تحويل الأخطاء (Supabase / PostgREST / الشبكة / خادم /api) لرسائل عربية مفهومة
 
 export class AppError extends Error {
   constructor(message: string, public code?: string, public status?: number) {

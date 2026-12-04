@@ -16,6 +16,8 @@ interface AuthState {
   setSessionTokens: (t: { access_token: string; refresh_token: string }) => Promise<void>;
   refreshProfile: () => Promise<void>;
   signOutReason: string | null;
+  /** خروج يدوي: لا نعيد المستخدمة التالية لصفحة السابقة */
+  manualSignOut: boolean;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -28,6 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [timeoutMin, setTimeoutMin] = useState(240);
   const [signOutReason, setSignOutReason] = useState<string | null>(null);
+  const [manualSignOut, setManualSignOut] = useState(false);
   const qc = useQueryClient();
   const loadedFor = useRef<string | null>(null);
 
@@ -81,6 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async (reason?: string) => {
     setSignOutReason(reason ?? null);
+    setManualSignOut(!reason);
     await supabase.auth.signOut().catch(() => undefined);
     qc.clear();
   }, [qc]);
@@ -102,16 +106,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setSessionTokens = useCallback(async (t: { access_token: string; refresh_token: string }) => {
     setSignOutReason(null);
+    setManualSignOut(false);
     const { error } = await supabase.auth.setSession(t);
     if (error) throw error;
   }, []);
 
   const value = useMemo<AuthState>(() => ({
-    session, profile, permissions, loading, signOutReason,
+    session, profile, permissions, loading, signOutReason, manualSignOut,
     can: (perm) => permissions.has(perm),
     signOut, setSessionTokens,
     refreshProfile: async () => { if (session) await loadProfile(session.user.id); },
-  }), [session, profile, permissions, loading, signOut, setSessionTokens, loadProfile, signOutReason]);
+  }), [session, profile, permissions, loading, signOut, setSessionTokens, loadProfile, signOutReason, manualSignOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

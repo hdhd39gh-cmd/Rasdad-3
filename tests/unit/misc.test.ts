@@ -22,16 +22,18 @@ describe('استيراد Excel', () => {
     expect(r.valid[1].title).toBe('برنامج منظف');
     expect(r.errors.map((e) => e.row)).toEqual([3, 4]);
   });
-  it('يستورد المعلمات فقط ويرفض الأدوار الإدارية والمالك', () => {
+  it('يستورد المستخدمات برقم الهوية والصلاحية ويرفض المالك والمكرر', () => {
     const r = mapUserRows([
-      { full_name: 'نورة محمد', role: 'معلمة', phone: '0501234567' },
-      { full_name: 'هند', role: 'مديرة المدرسة' },
-      { full_name: 'سارة علي', role: 'رائدة النشاط', email: 's@x.org' },
-      { full_name: 'ريم', role: '', email: 'bad-email' },
+      { full_name: 'نورة محمد', national_id: '1023456789', role: 'معلمة', phone: '0501234567' },
+      { full_name: 'سارة علي', national_id: '٢٠٢٣٤٥٦٧٨٩', role: 'رائدة النشاط' },
+      { full_name: 'هند', national_id: '1111111111', role: 'مديرة المدرسة' },
+      { full_name: 'ريم', national_id: '1023456789' },
+      { full_name: 'منى', national_id: '123' },
     ]);
-    expect(r.valid).toHaveLength(1);
-    expect(r.valid[0]).toMatchObject({ role: 'teacher', phone: '0501234567' });
-    expect(r.errors).toHaveLength(3);
+    expect(r.valid).toHaveLength(2);
+    expect(r.valid[0]).toMatchObject({ role: 'teacher', national_id: '1023456789', phone: '0501234567' });
+    expect(r.valid[1]).toMatchObject({ role: 'coordinator', national_id: '2023456789' });
+    expect(r.errors.map((e) => e.row)).toEqual([4, 5, 6]);
   });
   it('يستورد المؤشرات بالحقول المطلوبة', () => {
     const r = mapIndicatorRows([{ number: '1.1', domain: 'التعليم', text: 'نص المؤشر' }, { number: '', domain: 'x', text: 'y' }]);

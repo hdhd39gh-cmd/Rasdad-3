@@ -1,53 +1,55 @@
-// صفحة الدخول: الإدارة بالبريد وكلمة المرور، والمعلمة برمز الدخول — كلاهما عبر الخادم مع القفل التدريجي
+// بوابة الدخول: «تسجيل الدخول» برقم الهوية وكلمة المرور، و«تفعيل الحساب» برقم الهوية ورمز التفعيل
+// أول مرة (قبل تسجيل مسؤولة المنصة) تُحوَّل الصفحة تلقائيًا إلى صفحة التسجيل الأول.
 import { useEffect, useState } from 'react';
-import { Navigate, useLocation, useNavigate, Link } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
-import { KeyRound, Mail, ShieldCheck } from 'lucide-react';
+import { KeyRound, LogIn, ShieldCheck } from 'lucide-react';
 import { z } from 'zod';
 import { useAuth } from '@/auth/AuthProvider';
 import { callFunction } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
-import { loginSchema, codeSchema } from '@/lib/validation';
+import { loginSchema, activateSchema } from '@/lib/validation';
 import { toArabicError } from '@/lib/errors';
-import { Button, Field, Input, Tabs } from '@/components/ui/ui';
+import { Button, Field, Input, Spinner, Tabs } from '@/components/ui/ui';
 
 type Session = { session: { access_token: string; refresh_token: string } };
+type Tab = 'login' | 'activate';
 
 export default function LoginPage() {
   const { session, profile, setSessionTokens, signOutReason } = useAuth();
-  const [tab, setTab] = useState<'staff' | 'code'>('staff');
+  const loc = useLocation() as { state?: { from?: string }; hash: string };
+  const [tab, setTab] = useState<Tab>(loc.hash === '#activate' ? 'activate' : 'login');
   const [error, setError] = useState<string | null>(null);
-  const nav = useNavigate();
-  const loc = useLocation() as { state?: { from?: string } };
   const branding = useQuery({
     queryKey: ['public-branding'],
     queryFn: async () => (await supabase.rpc('public_branding')).data as { platform_name: string; school_name: string; education_admin: string; setup_completed: boolean } | null,
-    staleTime: 10 * 60_000,
+    staleTime: 60_000,
   });
-  const staff = useForm<z.infer<typeof loginSchema>>({ resolver: zodResolver(loginSchema) });
-  const code = useForm<z.input<typeof codeSchema>>({ resolver: zodResolver(codeSchema) });
+  const login = useForm<z.input<typeof loginSchema>>({ resolver: zodResolver(loginSchema) });
+  const act = useForm<z.input<typeof activateSchema>>({ resolver: zodResolver(activateSchema) });
   useEffect(() => setError(null), [tab]);
 
   if (session && profile) return <Navigate to={loc.state?.from ?? (profile.role === 'teacher' ? '/my-tasks' : '/')} replace />;
+  if (branding.isLoading) return <Spinner className="min-h-dvh" />;
+  if (branding.data && !branding.data.setup_completed) return <Navigate to="/setup" replace />;
 
-  async function onStaff(v: z.infer<typeof loginSchema>) {
+  // بعد الجلسة يعيد المكوّن التوجيه حسب الدور (المعلمة إلى «مهامي وبرامجي»)
+  const done = async (r: Session) => { await setSessionTokens(r.session); };
+  async function onLogin(v: z.input<typeof loginSchema>) {
+    setError(null);
+    try { await done(await callFunction<Session>('password-login', loginSchema.parse(v), { auth: false })); } catch (e) { setError(toArabicError(e)); }
+  }
+  async function onActivate(v: z.input<typeof activateSchema>) {
     setError(null);
     try {
-      const r = await callFunction<Session>('password-login', v, { auth: false });
-      await setSessionTokens(r.session);
-      nav(loc.state?.from ?? '/', { replace: true });
+      const p = activateSchema.parse(v);
+      await done(await callFunction<Session>('activate', { national_id: p.national_id, code: p.code, password: p.password }, { auth: false }));
     } catch (e) { setError(toArabicError(e)); }
   }
-  async function onCode(v: z.input<typeof codeSchema>) {
-    setError(null);
-    try {
-      const r = await callFunction<Session>('code-login', { code: v.code }, { auth: false });
-      await setSessionTokens(r.session);
-      nav('/my-tasks', { replace: true });
-    } catch (e) { setError(toArabicError(e)); }
-  }
+  const le = login.formState.errors;
+  const ae = act.formState.errors;
 
   return (
     <div className="min-h-dvh bg-gradient-to-br from-brand-900 via-brand-800 to-brand-950">
@@ -57,7 +59,7 @@ export default function LoginPage() {
           <h1 className="mt-6 text-4xl font-extrabold leading-tight">{branding.data?.platform_name ?? 'منصة إدارة النشاط المدرسي'}</h1>
           <p className="mt-2 text-lg text-gold-200">{branding.data?.school_name}</p>
           <ul className="mt-8 space-y-3 text-brand-100">
-            {['خطط وبرامج النشاط في مكان واحد', 'إسناد البرامج للمعلمات ورابط خاص لكل معلمة', 'تقارير من الجوال مع الصور والشواهد', 'مراجعة واعتماد إلكتروني بالتوقيع والختم', 'مؤشرات التقويم الخارجي وقياس الأثر'].map((t) => (
+            {['خطط وبرامج النشاط في مكان واحد', 'إسناد البرامج للمعلمات ومتابعة التنفيذ', 'تقارير من الجوال مع الصور والشواهد', 'مراجعة واعتماد إلكتروني بالتوقيع والختم', 'مؤشرات التقويم الخارجي وقياس الأثر'].map((t) => (
               <li key={t} className="flex items-center gap-2"><ShieldCheck className="size-5 text-gold-400" aria-hidden />{t}</li>
             ))}
           </ul>
@@ -68,30 +70,37 @@ export default function LoginPage() {
             <h1 className="mt-3 text-xl font-extrabold text-brand-900">{branding.data?.platform_name ?? 'منصة إدارة النشاط المدرسي'}</h1>
             <p className="text-sm text-gold-700">{branding.data?.school_name}</p>
           </div>
-          <h2 className="mb-4 text-lg font-bold text-stone-800">تسجيل الدخول</h2>
+          <h2 className="mb-4 text-lg font-bold text-stone-800">{tab === 'login' ? 'تسجيل الدخول' : 'تفعيل الحساب'}</h2>
           {signOutReason && <p role="status" className="mb-4 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">{signOutReason}</p>}
-          <Tabs tabs={[{ key: 'staff', label: 'الإدارة والمشرفات' }, { key: 'code', label: 'دخول المعلمة برمز' }]} value={tab} onChange={setTab} />
+          <Tabs tabs={[{ key: 'login', label: 'تسجيل الدخول' }, { key: 'activate', label: 'تفعيل الحساب' }]} value={tab} onChange={setTab} />
           {error && <p role="alert" className="mb-4 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800 ring-1 ring-rose-200">{error}</p>}
-          {tab === 'staff' ? (
-            <form onSubmit={staff.handleSubmit(onStaff)} className="space-y-4" noValidate>
-              <Field label="البريد الإلكتروني" error={staff.formState.errors.email?.message} required>
-                {(p) => <Input {...p} type="email" autoComplete="username" dir="ltr" inputMode="email" {...staff.register('email')} />}
+          {tab === 'login' ? (
+            <form onSubmit={login.handleSubmit(onLogin)} className="space-y-4" noValidate>
+              <Field label="رقم الهوية" error={le.national_id?.message} required>
+                {(p) => <Input {...p} inputMode="numeric" autoComplete="username" dir="ltr" maxLength={10} className="text-center tracking-widest" {...login.register('national_id')} />}
               </Field>
-              <Field label="كلمة المرور" error={staff.formState.errors.password?.message} required>
-                {(p) => <Input {...p} type="password" autoComplete="current-password" dir="ltr" {...staff.register('password')} />}
+              <Field label="كلمة المرور" error={le.password?.message} required>
+                {(p) => <Input {...p} type="password" autoComplete="current-password" dir="ltr" {...login.register('password')} />}
               </Field>
-              <Button type="submit" className="w-full" size="lg" icon={Mail} loading={staff.formState.isSubmitting}>دخول</Button>
+              <Button type="submit" className="w-full" size="lg" icon={LogIn} loading={login.formState.isSubmitting}>دخول</Button>
+              <p className="text-center text-xs text-stone-500">أول مرة أو نسيتِ كلمة المرور؟ اطلبي رمز تفعيل من إدارة المدرسة ثم اختاري «تفعيل الحساب».</p>
             </form>
           ) : (
-            <form onSubmit={code.handleSubmit(onCode)} className="space-y-4" noValidate>
-              <Field label="رمز الدخول" hint="الرمز الذي أرسلته لكِ إدارة المدرسة، مثل: ABCD-EFGH-JKMN" error={code.formState.errors.code?.message} required>
-                {(p) => <Input {...p} dir="ltr" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} className="text-center text-lg tracking-widest" {...code.register('code')} />}
+            <form onSubmit={act.handleSubmit(onActivate)} className="space-y-4" noValidate>
+              <Field label="رقم الهوية" error={ae.national_id?.message} required>
+                {(p) => <Input {...p} inputMode="numeric" autoComplete="username" dir="ltr" maxLength={10} className="text-center tracking-widest" {...act.register('national_id')} />}
               </Field>
-              <Button type="submit" className="w-full" size="lg" icon={KeyRound} loading={code.formState.isSubmitting}>دخول برمز</Button>
+              <Field label="رمز التفعيل" hint="الرمز الذي أعطتك إياه إدارة المدرسة، مثل: ABCD-EFGH" error={ae.code?.message} required>
+                {(p) => <Input {...p} dir="ltr" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} className="text-center text-lg tracking-widest" {...act.register('code')} />}
+              </Field>
+              <Field label="كلمة المرور الجديدة" hint="8 أحرف على الأقل وتحتوي حرفًا ورقمًا" error={ae.password?.message} required>
+                {(p) => <Input {...p} type="password" autoComplete="new-password" dir="ltr" {...act.register('password')} />}
+              </Field>
+              <Field label="تأكيد كلمة المرور" error={ae.confirm?.message} required>
+                {(p) => <Input {...p} type="password" autoComplete="new-password" dir="ltr" {...act.register('confirm')} />}
+              </Field>
+              <Button type="submit" className="w-full" size="lg" icon={KeyRound} loading={act.formState.isSubmitting}>تفعيل والدخول</Button>
             </form>
-          )}
-          {branding.data && !branding.data.setup_completed && (
-            <p className="mt-6 text-center text-sm"><Link className="font-semibold text-brand-700 underline" to="/setup">إعداد المنصة لأول مرة</Link></p>
           )}
         </main>
       </div>

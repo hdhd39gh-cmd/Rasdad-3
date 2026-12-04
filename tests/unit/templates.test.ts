@@ -14,7 +14,7 @@ describe('قوالب الاستيراد', () => {
     const rows = await readExcel(await load('teachers-import-template.xlsx'), TEACHER_IMPORT_MAP);
     const r = mapUserRows(rows);
     expect(r.valid).toHaveLength(2);
-    expect(r.valid[0]).toMatchObject({ role: 'teacher', specialty: 'لغة عربية' });
+    expect(r.valid[0]).toMatchObject({ role: 'teacher', specialty: 'لغة عربية', national_id: '1000000001' });
   });
   it('قالب البرامج', async () => {
     const rows = await readExcel(await load('programs-import-template.xlsx'), PROGRAM_IMPORT_MAP);

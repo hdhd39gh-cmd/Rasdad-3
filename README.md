@@ -3,8 +3,11 @@
 نظام عربي (RTL) متكامل لإدارة النشاط الطلابي في **مدرسة ابتدائية بنات واحدة**: الخطط والبرامج، إسناد البرامج للمعلمات برابط/رمز خاص، تقارير التنفيذ من الجوال مع الشواهد، المراجعة والاعتماد الإلكتروني بالتوقيع والختم، التقرير الرسمي PDF، قياس الأثر، مؤشرات التقويم الخارجي، والإحصاءات.
 
 - **الواجهة:** React 19 + TypeScript + Vite 8 + Tailwind CSS 4 + React Hook Form + Zod + TanStack Query + Recharts + Lucide
-- **الخادم:** Supabase (PostgreSQL + Auth + Storage + Edge Functions بلغة Deno)
-- **الأمان:** RLS على كل جدول، وظائف حساسة في Edge Functions، رموز مخزنة كتجزئة فقط، قفل تدريجي، سجل تدقيق
+- **قاعدة البيانات:** Supabase (PostgreSQL + Auth + Storage)
+- **الخادم والاستضافة:** خدمة ويب واحدة على Render (Node 22) تقدّم الموقع والعمليات الحساسة على `/api`
+- **الأمان:** RLS على كل جدول، العمليات الحساسة في الخادم فقط، رموز مخزنة كتجزئة فقط، قفل تدريجي، سجل تدقيق
+
+> **التشغيل باختصار:** GitHub ← تنفيذ ملف SQL واحد في Supabase ← خدمة ويب في Render بثلاث قيم من Supabase. لا يحتاج سطر أوامر.
 
 ---
 
@@ -13,9 +16,11 @@
 | الافتراض | القيمة الافتراضية | مكان التعديل |
 |---|---|---|
 | المشروع لمدرسة واحدة في مشروع Supabase مستقل | لا يوجد `school_id` | — |
-| مديرة المدرسة هي المالك الأعلى | أول حساب يُنشأ من رابط الإعداد | — |
-| المعلمة تدخل برمز أو رابط خاص | 12 محرفًا، صالح 90 يومًا | الإعدادات ← الأمان |
-| الإدارة والمشرفات بالبريد وكلمة المرور | 10 أحرف على الأقل | — |
+| مسؤولة المنصة (مديرة المدرسة أو رائدة النشاط) | أول من يسجل في المنصة، ثم تُغلق صفحة التسجيل | — |
+| الدخول للجميع | رقم الهوية + كلمة المرور (8 أحرف وحرف ورقم) | — |
+| إضافة المستخدمات | برقم الهوية والصلاحية، مع رمز تفعيل (8 محارف) لكل واحدة | المستخدمون والصلاحيات |
+| صلاحية رمز التفعيل | 90 يومًا، يستخدم مرة واحدة | الإعدادات ← الأمان |
+| نسيان كلمة المرور | المسؤولة تصدر رمز تفعيل جديدًا | المستخدمون والصلاحيات |
 | القفل بعد المحاولات الفاشلة | 5 محاولات، 15 دقيقة تتضاعف حتى 24 ساعة | الإعدادات ← الأمان |
 | انتهاء الجلسة بعد عدم النشاط | 240 دقيقة | الإعدادات ← الأمان |
 | حجم المرفق / الفيديو | 10 / 40 ميجابايت | الإعدادات ← الأمان والمرفقات |
@@ -34,7 +39,7 @@
 school-activity-platform/
 ├── index.html                     # صفحة HTML (RTL + CSP تُحقن عند البناء)
 ├── package.json  vite.config.ts  tsconfig*.json  vitest.config.ts  playwright.config.ts
-├── render.yaml                    # نشر الواجهة على Render (Static Site + ترويسات أمان)
+├── render.yaml                    # نشر الموقع والخادم على Render (Web Service واحدة)
 ├── .env.example                   # متغيرات بدون أسرار
 ├── public/                        # الشعار، manifest، قوالب Excel للتنزيل
 ├── templates/                     # قوالب Excel للاستيراد (معلمات/برامج/مؤشرات)
@@ -49,8 +54,11 @@ school-activity-platform/
 ├── supabase/
 │   ├── config.toml
 │   ├── migrations/  11 ملف SQL مرتبة وقابلة لإعادة التشغيل
-│   ├── functions/   _shared + 8 Edge Functions
 │   └── seed.sql     بيانات تجريبية غير حساسة
+├── server/
+│   ├── index.ts     خادم Node: يقدّم الموقع ويوجه /api
+│   ├── api/         8 عمليات حساسة (الإعداد، الدخول، المستخدمات، الرموز، الاعتماد، الاستبانة، النسخ الاحتياطي)
+│   └── lib/         HTTP، عميل Supabase الخادمي، الرموز والتجزئة
 └── tests/
     ├── unit/        اختبارات الوحدة والواجهة (Vitest + Testing Library)
     ├── db/          اختبارات تكامل RLS وسير الاعتماد (Postgres حقيقي)
@@ -109,7 +117,7 @@ erDiagram
 - المعلمة لا تعدل التقرير إلا في «مسودة» أو «معاد للتعديل» (RLS + مشغل يمنع تغيير الحالة مباشرة).
 - `return_report` يتطلب سببًا (5 أحرف+) ويرسل تنبيهًا للمعلمة.
 - `recommend_report` يسجل توقيع رائدة النشاط.
-- **الاعتماد النهائي** عبر Edge Function `approve-report` فقط؛ الدالة `approve_report_final` لا يستدعيها إلا `service_role` بعد التحقق من هوية المديرة وتوقيعها، وتولد رمز التحقق QR.
+- **الاعتماد النهائي** عبر الخادم `/api/approve-report` فقط؛ الدالة `approve_report_final` لا يستدعيها إلا `service_role` بعد التحقق من هوية المديرة وتوقيعها، وتولد رمز التحقق QR.
 - الختم يظهر في PDF بعد الاعتماد النهائي فقط (قابل للإيقاف من إعدادات PDF).
 
 ### الأدوار والصلاحيات (بدون كلمات مرور)
@@ -131,85 +139,88 @@ erDiagram
 
 ---
 
-## 5) التشغيل المحلي
+## 5) خطوات التشغيل والنشر (GitHub + Supabase + Render)
 
-المتطلبات: Node.js 22+، و [Supabase CLI](https://supabase.com/docs/guides/cli) (يتطلب Docker للتشغيل المحلي).
+### الخطوة 1: GitHub
+ارفعي ملفات المشروع في جذر مستودع على GitHub (يجب أن يكون `package.json` و`render.yaml` في الجذر).
 
+### الخطوة 2: قاعدة البيانات في Supabase
+1. أنشئي مشروعًا في [supabase.com](https://supabase.com) (الخطة المجانية تكفي).
+2. **SQL Editor ← New query**: الصقي محتوى ملفات `supabase/migrations/` بالترتيب (أو الملف المجمع `supabase-all-migrations.sql`) ثم **Run**.
+3. اختياري: نفذي `supabase/seed.sql` لبيانات تجريبية.
+4. **Authentication ← Sign In / Providers**: أوقفي **Allow new users to sign up** واتركي مزود **Email** مفعّلًا.
+5. من **Project Settings ← API** انسخي ثلاث قيم: **Project URL** و **anon public** و **service_role** (السري).
+
+للتحقق من نجاح قاعدة البيانات نفّذي في SQL Editor:
+```sql
+select (select count(*) from pg_tables where schemaname='public') tables,
+       (select count(*) from pg_policies where schemaname='public') policies,
+       (select count(*) from storage.buckets) buckets;
+```
+النتيجة المتوقعة: `32 | 73 | 4`.
+
+### الخطوة 3: Render
+1. **New ← Web Service** واربطي المستودع (أو **New ← Blueprint** فيقرأ `render.yaml` تلقائيًا).
+2. الإعدادات:
+
+| الخانة | القيمة |
+|---|---|
+| Runtime | Node |
+| Root Directory | فارغة |
+| Build Command | `npm ci && npm run build` |
+| Start Command | `npm start` |
+| Instance Type | Free |
+
+3. **Environment Variables**:
+
+| المتغير | القيمة |
+|---|---|
+| `NODE_VERSION` | `22` |
+| `SUPABASE_URL` | Project URL |
+| `SUPABASE_ANON_KEY` | مفتاح anon |
+| `SUPABASE_SERVICE_ROLE_KEY` | مفتاح service_role (سري) |
+| `ACCESS_CODE_PEPPER` | اضغطي **Generate** — لا تغيّريه بعد إصدار رموز المعلمات |
+
+4. **Deploy**. بعد اكتمال النشر يعمل الموقع على رابط مثل `https://school-activity-platform.onrender.com`.
+5. في Supabase ← **Authentication ← URL Configuration** ضعي الرابط في **Site URL**.
+
+> `service_role` يبقى في متغيرات Render فقط ويستخدمه الخادم؛ لا يصل للمتصفح ولا يُرفع للمستودع.
+
+## 6) التشغيل المحلي (للمطورين)
 ```bash
-cd school-activity-platform
 npm install
-supabase start                       # يشغل Postgres وAuth وStorage محليًا
-supabase db reset                    # يطبق migrations + seed.sql
-cp .env.example .env                 # ضعي URL و anon key الظاهرين بعد supabase start
-# أسرار الوظائف محليًا:
-cat > supabase/functions/.env <<'X'
-ALLOWED_ORIGINS=http://localhost:5173
-APP_URL=http://localhost:5173
-SETUP_TOKEN=<سلسلة عشوائية 32+ حرفًا>
-ACCESS_CODE_PEPPER=<سلسلة عشوائية 32+ حرفًا>
-X
-supabase functions serve --env-file supabase/functions/.env
-npm run dev                          # http://localhost:5173
+cp .env.example .env        # ضعي قيم Supabase
+npm run build && npm start  # http://localhost:3000
+# أو للتطوير: npm run dev:server في نافذة و npm run dev في أخرى (http://localhost:5173)
 ```
 
-لتوليد سلسلة عشوائية: `openssl rand -base64 36`
+## 7) الدخول والحسابات (مثل منصة مدار)
 
-> ملف `supabase/functions/.env` لا يُرفع للمستودع (مستثنى في `.gitignore`).
+**أول مرة:** افتحي رابط الموقع، فتظهر صفحة «تسجيل مسؤولة المنصة». سجّلي الاسم ورقم الهوية والصفة (مديرة المدرسة أو رائدة النشاط) واسم المدرسة وكلمة المرور. بعد أول تسجيل تُغلق الصفحة نهائيًا، فسجّلي فور النشر.
 
----
+**إضافة المستخدمات:** «المستخدمون والصلاحيات» ← «إضافة مستخدمة» (أو استيراد Excel): الاسم ورقم الهوية والصلاحية:
 
-## 6) الإعداد على Supabase (الإنتاج)
+| الصلاحية | ماذا ترى وتفعل |
+|---|---|
+| معلمة | برامجها المسندة وتقاريرها فقط |
+| رائدة النشاط | الخطط والبرامج والإسناد والمراجعة والمؤشرات |
+| مشرفة / مراجعة | قراءة وملاحظات واعتماد إشرافي |
+| مسؤولة منصة | كل شيء (تمنحها مسؤولة منصة فقط) |
 
-1. أنشئي مشروعًا جديدًا في [supabase.com](https://supabase.com) (الخطة المجانية تكفي للبداية).
-2. اربطي المشروع وطبقي الجداول:
-   ```bash
-   supabase login
-   supabase link --project-ref <PROJECT_REF>
-   supabase db push                     # يطبق كل ملفات migrations بالترتيب
-   psql "<DB_CONNECTION_STRING>" -f supabase/seed.sql   # اختياري: بيانات تجريبية
-   ```
-3. اضبطي أسرار الوظائف (لا تضعيها في المستودع أبدًا):
-   ```bash
-   supabase secrets set ALLOWED_ORIGINS=https://your-app.onrender.com \
-     APP_URL=https://your-app.onrender.com \
-     SETUP_TOKEN=$(openssl rand -base64 36) \
-     ACCESS_CODE_PEPPER=$(openssl rand -base64 36)
-   ```
-   احتفظي بقيمة `SETUP_TOKEN` مؤقتًا لإنشاء المديرة. **لا تغيّري `ACCESS_CODE_PEPPER`** بعد إصدار الرموز (وإلا تبطل كل الرموز).
-4. انشري الوظائف:
-   ```bash
-   supabase functions deploy bootstrap-admin password-login code-login impact-survey --no-verify-jwt
-   supabase functions deploy manage-users access-codes approve-report backup-export
-   ```
-5. في لوحة Supabase ← Authentication ← Providers: أوقفي **Allow new users to sign up** (التسجيل الذاتي مغلق؛ الحسابات تُنشأ من المديرة فقط).
-6. Authentication ← URL Configuration: ضعي رابط الموقع في Site URL.
-7. Buckets التخزين وسياساتها تُنشأ تلقائيًا من migration `0009`.
+يظهر **رمز تفعيل** مرة واحدة (مع زر «نسخ رسالة جاهزة» للإرسال، وتنزيل Excel عند الاستيراد).
 
----
+**تفعيل الحساب:** تدخل الموظفة المنصة ← «تفعيل الحساب» ← رقم الهوية + رمز التفعيل ← تختار كلمة مرورها. بعدها تدخل دائمًا برقم الهوية وكلمة المرور.
 
-## 7) إنشاء المديرة الأولى
+**نسيان كلمة المرور:** المسؤولة تضغط «رمز جديد» بجانب اسمها، والموظفة تفعّل من جديد بكلمة مرور جديدة (تُلغى جلساتها القديمة تلقائيًا). ولتغيير كلمة المرور الحالية: أيقونة المفتاح في أعلى الصفحة.
 
-1. افتحي `https://<موقعك>/setup`
-2. أدخلي `SETUP_TOKEN` واسم المدرسة واسم المديرة وبريدها وكلمة مرور قوية.
-3. يُنشأ الحساب بدور «المالك» ويُغلق رابط الإعداد نهائيًا (يُرفض أي طلب لاحق).
-4. يُنصح بعدها بتغيير `SETUP_TOKEN` إلى قيمة جديدة عشوائية: `supabase secrets set SETUP_TOKEN=$(openssl rand -base64 36)`.
+**بعد الدخول:** ارفعي توقيعك وختم المدرسة من «التوقيع والختم».
 
-**بعد الدخول:** ارفعي توقيعك وختم المدرسة من «التوقيع والختم»، ثم أضيفي رائدة النشاط (بريد + كلمة مرور) واستوردي المعلمات من قالب Excel، ثم أصدري رمز/رابط لكل معلمة من «المستخدمون والصلاحيات». يظهر الرمز **مرة واحدة فقط** مع رابط خاص و QR.
+> **مهم:** في Supabase ← Authentication ← Sign In / Providers، أوقفي **Allow new users to sign up** فقط، واتركي مزود **Email** مفعّلًا (الحسابات تستخدمه داخليًا لكلمات المرور؛ لا يُرسل أي بريد).
 
----
-
-## 8) النشر على GitHub و Render
-
-1. ارفعي المشروع على GitHub (المجلد `school-activity-platform` داخل المستودع).
-2. في Render: **New ← Blueprint**، اختاري المستودع وحددي ملف `school-activity-platform/render.yaml`
-   (أو **New ← Static Site** مع: Root Directory = `school-activity-platform`، Build = `npm ci && npm run build`، Publish = `dist`، وأضيفي Rewrite `/* → /index.html`).
-3. أضيفي متغيرات البيئة في Render: `VITE_SUPABASE_URL` و `VITE_SUPABASE_ANON_KEY` (المفتاح العام فقط).
-4. بعد أول نشر حدّثي `ALLOWED_ORIGINS` و `APP_URL` في أسرار Supabase برابط Render النهائي.
-5. ملف `.github/workflows/school-activity-ci.yml` يشغل الاختبارات والبناء تلقائيًا عند كل تعديل.
-
-> الاستضافة الثابتة على Render مجانية. Supabase المجاني يتوقف المشروع فيه بعد أسبوع من عدم الاستخدام ويحتاج إعادة تشغيل من اللوحة؛ الخطة المدفوعة تمنع ذلك وتوفر نسخًا احتياطية يومية.
-
----
+## 8) ملاحظات الاستضافة المجانية
+- خدمة Render المجانية تتوقف بعد 15 دقيقة بلا زيارات، وأول فتح بعدها يأخذ نحو دقيقة.
+- مشروع Supabase المجاني يتوقف بعد أسبوع بلا استخدام ويعود بزر **Restore**.
+- الخطط المدفوعة تمنع التوقف وتوفر نسخًا احتياطية يومية.
 
 ## 9) النسخ الاحتياطي والاستعادة
 
@@ -223,14 +234,18 @@ npm run dev                          # http://localhost:5173
 - **الاستعادة:** على مشروع جديد: `supabase db push` ثم `psql "<DB_URL>" -f backup-data.sql`، ثم أعيدي رفع الملفات بنفس المسارات، واضبطي نفس `ACCESS_CODE_PEPPER` (وإلا أعيدي إصدار رموز المعلمات).
 
 ### استعادة الحساب الإداري
-- **نسيان كلمة المرور:** من لوحة Supabase ← Authentication ← Users ← اختاري الحساب ← *Send password recovery* أو *Reset password*.
+- **نسيان كلمة مرور مسؤولة المنصة:** إن وُجدت مسؤولة منصة أخرى تصدر لها رمزًا جديدًا. وإلا: في Supabase ← SQL Editor اعرفي البريد الداخلي للحساب:
+  `select u.email from auth.users u join public.user_identities i on i.profile_id = u.id where i.national_id = 'رقم_الهوية';`
+  ثم Authentication ← Users ← ابحثي بهذا البريد ← **Reset password** واكتبي كلمة مرور جديدة.
 - **قفل الحساب بسبب المحاولات:** ينتهي تلقائيًا، أو نفّذي في SQL Editor:
   `delete from public.login_attempts where created_at > now() - interval '1 day' and not success;`
-- **فقدان حساب المالك كليًا:** أنشئي مستخدمًا من Authentication ← Users ← *Add user*، ثم في SQL Editor:
+- **فقدان حساب المالك كليًا:** أنشئي مستخدمًا من Authentication ← Users ← *Add user* (أي بريد وكلمة مرور)، ثم في SQL Editor:
   ```sql
-  insert into public.profiles (id, full_name, role, email)
-  values ('<USER_ID>', 'اسم المديرة', 'owner', 'email@example.com')
+  insert into public.profiles (id, full_name, role, activated_at)
+  values ('<USER_ID>', 'اسم المديرة', 'owner', now())
   on conflict (id) do update set role = 'owner', is_active = true, status = 'active';
+  insert into public.user_identities (profile_id, national_id) values ('<USER_ID>', 'رقم_الهوية')
+  on conflict (profile_id) do update set national_id = excluded.national_id;
   ```
   (SQL Editor يعمل بصلاحية المالك وهو الطريق الرسمي الوحيد لتجاوز RLS.)
 
@@ -239,19 +254,23 @@ npm run dev                          # http://localhost:5173
 ## 10) الاختبارات
 
 ```bash
-npm test                     # 73 اختبار وحدة وواجهة (Vitest + jsdom)
+npm test                     # 75 اختبار وحدة وواجهة (Vitest + jsdom)
 # اختبارات RLS وسير الاعتماد على Postgres حقيقي:
 export TEST_DATABASE_URL=postgres://postgres@localhost:54329/sap_test
-npm run test:db              # 38 اختبار تكامل (ينشئ القاعدة ويطبق migrations مرتين)
-npm run test:e2e             # 12 اختبار Playwright (سطح المكتب + الجوال)
+npm run test:db              # 40 اختبار تكامل (ينشئ القاعدة ويطبق migrations مرتين)
+npm run test:e2e             # 14 اختبار Playwright (سطح المكتب + الجوال)
+# على خادم يعمل متصل بـ Supabase فارغ (supabase start ثم supabase db reset ثم npm start):
+BASE=http://localhost:3000 SUPABASE_URL=... SUPABASE_ANON_KEY=... bash tests/smoke/server-flow.sh   # 26 فحصًا لتدفق الحسابات
+BASE=http://localhost:3000 node tests/smoke/ui-flow.mjs                                            # المتصفح الكامل بلا محاكاة
 ```
 
 ما تغطيه الاختبارات:
 - التحقق من النماذج (Zod)، انتقالات الحالات، حسابات الإنجاز والأثر والتحليل الآلي، المقارنة بين النسخ، الاستيراد من Excel والقوالب.
 - RLS لكل دور (قراءة/إنشاء/تعديل/حذف)، منع anon، منع المعلمة من تقارير غيرها، منع رفع الدور، منع قراءة تجزئة الرموز، المستخدمة المعطلة.
+- تدفق الحسابات على Supabase حقيقي: التسجيل الأول ← إضافة برقم الهوية ← التفعيل بالرمز ← الدخول ← رمز جديد ← القفل ← الاستيراد ← التعطيل.
 - السيناريو الكامل: إسناد ← تنبيه ومهمة ← بدء التقرير ← إرسال ← إعادة مع سبب ← تعديل نفس التقرير وإعادة الإرسال (إصدار 2 دون تكرار) ← اعتماد إشرافي ← توصية ← اعتماد نهائي ← تحقق QR.
 - رفع الملفات: الأنواع والحجم والتوقيع الثنائي ومسارات التخزين وسياساته.
-- رموز الدخول: التوليد والتجزئة والمقارنة الآمنة والقفل التدريجي.
+- رموز التفعيل ورقم الهوية: التوليد والتجزئة والمقارنة الآمنة والقفل التدريجي والأرقام العربية.
 - الواجهة: RTL، الجوال دون تمرير أفقي، لوحة المفاتيح، رسائل الخطأ العربية، انقطاع الشبكة وإعادة التحميل، الطباعة A4 وتوليد PDF.
 
 > لتشغيل `test:db` دون Docker يكفي PostgreSQL 16+ محلي؛ الملف `tests/db/supabase-stub.sql` يحاكي مخططات auth وstorage. مع `supabase start` استخدمي `postgres://postgres:postgres@localhost:54322/sap_test`.
@@ -260,13 +279,14 @@ npm run test:e2e             # 12 اختبار Playwright (سطح المكتب +
 
 ## 11) ملاحظات الأمان
 
-- لا يوجد `service_role` في الواجهة أو المستودع؛ يُستخدم داخل Edge Functions فقط.
+- لا يوجد `service_role` في الواجهة أو المستودع؛ يُستخدم داخل خادم Render فقط (متغير بيئة).
 - كل الجداول عليها RLS، و anon لا يصل لأي بيانات (عدا `verify_report` التي تعيد بيانات مختصرة غير شخصية، و `public_branding` لاسم المدرسة).
 - الدور يُقرأ من `profiles` عبر `auth.uid()`؛ مشغلات تمنع تغيير الدور أو حالة التقرير بطلب مباشر من المتصفح.
-- رموز المعلمات: SHA-256 مع pepper سري، تظهر مرة واحدة، قابلة للإلغاء والتدوير، والرابط يضع الرمز بعد `#` حتى لا يُسجل في الخوادم.
+- رموز التفعيل: SHA-256 مع pepper سري، تظهر مرة واحدة، تُستخدم مرة واحدة، قابلة للإلغاء، وتنتهي بعد مدة.
+- رقم الهوية في جدول مستقل لا تقرؤه إلا صاحبته أو من تدير المستخدمات، ولا يُكتب إلا من الخادم.
 - قفل تدريجي وتسجيل محاولات الدخول (بتجزئة المعرّف وعنوان IP)، وحدود معدل للدخول وإصدار الرموز والاعتماد والاستبانة.
-- CSP مقيدة بنطاق Supabase، CORS مقيد بـ `ALLOWED_ORIGINS`، HTTPS إلزامي في Render (HSTS).
-- التحقق من المدخلات في الواجهة (Zod) والخادم (Zod في الوظائف + قيود CHECK في قاعدة البيانات)، والنصوص تُنظف من HTML، والروابط `https` فقط.
+- CSP مقيدة بنطاق Supabase، الموقع والخادم على نفس النطاق، HTTPS إلزامي في Render (HSTS) مع ترويسات أمان من الخادم.
+- التحقق من المدخلات في الواجهة (Zod) والخادم (Zod في `/api` + قيود CHECK في قاعدة البيانات)، والنصوص تُنظف من HTML، والروابط `https` فقط.
 - الملفات: فحص الامتداد وMIME والتوقيع الثنائي والحجم، مع قيود Buckets في الخادم، وأسماء عشوائية في المسار.
 - السجلات لا تحتوي كلمات مرور أو رموز أو بيانات شخصية كاملة؛ سجل التدقيق يحفظ أسماء الحقول المعدلة وقيم الحالة فقط.
 

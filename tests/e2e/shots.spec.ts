@@ -8,7 +8,12 @@ test('لقطات', async ({ page, isMobile }) => {
   await page.goto('/login');
   await expect(page.getByRole('heading', { name: 'تسجيل الدخول' })).toBeVisible();
   await page.screenshot({ path: `${dir}/login-${sfx}.png` });
-  await page.goto('/t#ABCD-EFGH-JKMN');
+  await page.goto('/login#activate');
+  await page.getByLabel(/رقم الهوية/).fill('1023456789');
+  await page.getByLabel(/رمز التفعيل/).fill('ABCD-EFGH');
+  await page.getByLabel(/كلمة المرور الجديدة/).fill('Pass1234');
+  await page.getByLabel(/تأكيد كلمة المرور/).fill('Pass1234');
+  await page.getByRole('button', { name: 'تفعيل والدخول' }).click();
   await expect(page.getByText('اليوم الوطني السعودي').first()).toBeVisible();
   await page.screenshot({ path: `${dir}/tasks-${sfx}.png`, fullPage: true });
   await page.context().clearCookies();
@@ -16,7 +21,7 @@ test('لقطات', async ({ page, isMobile }) => {
   await page.unrouteAll();
   await mockSupabase(page, { who: OWNER, perms: ['users.manage', 'settings.manage', 'stats.read_all', 'audit.read', 'programs.assign', 'reports.approve_final', 'signatures.manage', 'codes.manage', 'backup.export', 'programs.manage', 'plans.manage'] });
   await page.goto('/login');
-  await page.getByLabel(/البريد الإلكتروني/).fill('o@s.org');
+  await page.getByLabel(/رقم الهوية/).fill('1023456780');
   await page.getByLabel(/كلمة المرور/).fill('Password123');
   await page.getByRole('button', { name: 'دخول', exact: true }).click();
   await expect(page.getByRole('heading', { name: /مرحبًا/ })).toBeVisible();

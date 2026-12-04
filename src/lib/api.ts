@@ -1,6 +1,5 @@
-// استدعاء Edge Functions مع إعادة محاولة آمنة عند انقطاع الشبكة (لعمليات القراءة/idempotent فقط)
+// استدعاء العمليات الحساسة على خادم الموقع (/api) مع إعادة محاولة آمنة عند انقطاع الشبكة (للقراءة فقط)
 import { supabase } from './supabase';
-import { env } from './env';
 import { AppError, isNetworkError } from './errors';
 
 async function sleep(ms: number) {
@@ -10,14 +9,12 @@ async function sleep(ms: number) {
 export async function callFunction<T = unknown>(name: string, body?: unknown, opts: { method?: 'GET' | 'POST'; query?: Record<string, string>; retries?: number; auth?: boolean } = {}): Promise<T> {
   const method = opts.method ?? 'POST';
   const retries = opts.retries ?? (method === 'GET' ? 2 : 0);
-  const url = new URL(`${env.supabaseUrl}/functions/v1/${name}`);
+  const url = new URL(`/api/${name}`, window.location.origin);
   Object.entries(opts.query ?? {}).forEach(([k, v]) => url.searchParams.set(k, v));
-  const headers: Record<string, string> = { apikey: env.supabaseAnonKey, 'Content-Type': 'application/json' };
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (opts.auth !== false) {
     const { data } = await supabase.auth.getSession();
-    headers.Authorization = `Bearer ${data.session?.access_token ?? env.supabaseAnonKey}`;
-  } else {
-    headers.Authorization = `Bearer ${env.supabaseAnonKey}`;
+    if (data.session?.access_token) headers.Authorization = `Bearer ${data.session.access_token}`;
   }
   for (let attempt = 0; ; attempt++) {
     try {

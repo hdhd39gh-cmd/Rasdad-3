@@ -53,18 +53,21 @@ export function mapProgramRows(rows: Record<string, string>[], fields: Field[]):
 
 export function mapUserRows(rows: Record<string, string>[]): ImportResult<Record<string, string>> {
   const out: ImportResult<Record<string, string>> = { valid: [], errors: [] };
+  const seen = new Set<string>();
   rows.forEach((r, i) => {
     const row = i + 2;
     const name = plainText(r.full_name);
     if (name.length < 3) { out.errors.push({ row, message: 'الاسم مفقود' }); return; }
-    const role = ROLE_BY_LABEL[r.role?.trim()] ?? (r.role ? null : 'teacher');
-    if (!role || role === 'owner') { out.errors.push({ row, message: `دور غير صالح: ${r.role}` }); return; }
-    if (r.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)) { out.errors.push({ row, message: 'بريد غير صحيح' }); return; }
-    if (role !== 'teacher') { out.errors.push({ row, message: 'الاستيراد الجماعي للمعلمات فقط؛ أضيفي الأدوار الإدارية فرديًا بكلمة مرور' }); return; }
+    const nid = String(r.national_id ?? '').replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/\D/g, '');
+    if (!/^[12][0-9]{9}$/.test(nid)) { out.errors.push({ row, message: 'رقم الهوية غير صحيح (10 أرقام يبدأ بـ 1 أو 2)' }); return; }
+    if (seen.has(nid)) { out.errors.push({ row, message: 'رقم الهوية مكرر في الملف' }); return; }
+    const role = r.role?.trim() ? ROLE_BY_LABEL[r.role.trim()] : 'teacher';
+    if (!role || role === 'owner') { out.errors.push({ row, message: `صلاحية غير صالحة: ${r.role}` }); return; }
+    seen.add(nid);
     const phone = (r.phone ?? '').replace(/[^\d+ ]/g, '');
     out.valid.push({
-      full_name: name.slice(0, 120), role, email: r.email?.trim() ?? '', phone: /^[0-9+ ]{7,20}$/.test(phone) ? phone : '',
-      job_title: plainText(r.job_title).slice(0, 120) || 'معلمة', specialty: plainText(r.specialty).slice(0, 120), employee_no: plainText(r.employee_no).slice(0, 30),
+      full_name: name.slice(0, 120), national_id: nid, role, phone: /^[0-9+ ]{7,20}$/.test(phone) ? phone : '',
+      job_title: plainText(r.job_title).slice(0, 120) || (role === 'teacher' ? 'معلمة' : ''), specialty: plainText(r.specialty).slice(0, 120), employee_no: plainText(r.employee_no).slice(0, 30),
     });
   });
   return out;

@@ -11,7 +11,6 @@ import { NetworkBanner } from './components/ui/NetworkBanner';
 
 // تحميل كسول لكل صفحة لتسريع الفتح على الجوال
 const LoginPage = lazy(() => import('./pages/LoginPage'));
-const CodeLoginPage = lazy(() => import('./pages/CodeLoginPage'));
 const SetupPage = lazy(() => import('./pages/SetupPage'));
 const VerifyPage = lazy(() => import('./pages/VerifyPage'));
 const SurveyPage = lazy(() => import('./pages/SurveyPage'));
@@ -52,7 +51,6 @@ export function App() {
     <Suspense fallback={<Spinner className="min-h-dvh" />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
-        <Route path="/t" element={<CodeLoginPage />} />
         <Route path="/setup" element={<SetupPage />} />
         <Route path="/verify/:token" element={<VerifyPage />} />
         <Route path="/s/:token" element={<SurveyPage />} />

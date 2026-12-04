@@ -25,28 +25,11 @@ enable_refresh_token_rotation = true
 refresh_token_reuse_interval = 10
 enable_signup = false
 
+# مزود البريد يجب أن يبقى مفعّلًا: الحسابات الداخلية تستخدمه للدخول بكلمة المرور (الدخول الفعلي برقم الهوية)
 [auth.email]
-enable_signup = false
+enable_signup = true
 enable_confirmations = false
 
 [storage]
 enabled = true
 file_size_limit = "50MiB"
-
-# Edge Functions: نتحقق من JWT داخل الدالة (getCaller) لأن بعض الدوال عامة (الدخول والاستبانة والإعداد)
-[functions.bootstrap-admin]
-verify_jwt = false
-[functions.password-login]
-verify_jwt = false
-[functions.code-login]
-verify_jwt = false
-[functions.impact-survey]
-verify_jwt = false
-[functions.manage-users]
-verify_jwt = true
-[functions.access-codes]
-verify_jwt = true
-[functions.approve-report]
-verify_jwt = true
-[functions.backup-export]
-verify_jwt = true

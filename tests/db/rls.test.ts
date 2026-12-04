@@ -233,6 +233,23 @@ d('RLS والصلاحيات وسير الاعتماد', () => {
     });
   });
 
+  describe('أرقام الهوية', () => {
+    it('رقم الهوية لا يراه إلا صاحبته أو من تدير المستخدمات، ولا يُكتب من المتصفح', async () => {
+      await c.query(`insert into public.user_identities(profile_id, national_id) values ($1, '1000000011'), ($2, '1000000012')`, [teacherA, teacherB]);
+      const a = await as(c, teacherA, `select national_id from public.user_identities`);
+      expect(a.rows).toEqual([{ national_id: '1000000011' }]);
+      expect((await as(c, owner, `select * from public.user_identities`)).rowCount).toBe(2);
+      expect((await as(c, coord, `select * from public.user_identities`)).rowCount).toBe(0);
+      await expectDenied(as(c, teacherA, `update public.user_identities set national_id = '1000000099' where profile_id = $1`, [teacherA]), /permission denied/);
+      await expectDenied(as(c, owner, `insert into public.user_identities(profile_id, national_id) values ($1, '1000000013')`, [supervisor]), /permission denied/);
+      await expectDenied(asAnon(c, `select * from public.user_identities`), /permission denied/);
+    });
+    it('رقم هوية غير صحيح أو مكرر مرفوض', async () => {
+      await expectDenied(c.query(`insert into public.user_identities(profile_id, national_id) values ($1, '3000000000')`, [supervisor]), /check constraint/);
+      await expectDenied(c.query(`insert into public.user_identities(profile_id, national_id) values ($1, '1000000011')`, [supervisor]), /duplicate key/);
+    });
+  });
+
   describe('المستندات والمؤشرات', () => {
     it('قوالب البرنامج تظهر لمعلمات البرنامج فقط', async () => {
       await as(c, coord, `insert into public.documents(program_id, title, kind, url) values ($1, 'قالب', 'link', 'https://example.org/t')`, [programId]);

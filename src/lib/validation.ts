@@ -86,33 +86,50 @@ export const indicatorSchema = z.object({
 });
 export type IndicatorForm = z.input<typeof indicatorSchema>;
 
+/** رقم الهوية/الإقامة: يقبل الأرقام العربية ويحولها، 10 أرقام يبدأ بـ 1 أو 2 */
+export function normalizeNationalId(v: string): string {
+  return String(v ?? '').replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/\D/g, '');
+}
+export const nationalIdField = z.string().transform(normalizeNationalId).pipe(z.string().regex(/^[12][0-9]{9}$/, 'رقم الهوية 10 أرقام ويبدأ بـ 1 أو 2'));
+const passwordField = z.string().min(8, 'كلمة المرور 8 أحرف على الأقل').max(128)
+  .regex(/[A-Za-z\u0600-\u06FF]/, 'يجب أن تحتوي حرفًا').regex(/[0-9]/, 'يجب أن تحتوي رقمًا');
+
 export const userSchema = z.object({
   full_name: z.string().trim().min(3, 'الاسم مطلوب').max(120),
+  national_id: nationalIdField,
   role: z.enum(['owner', 'coordinator', 'teacher', 'supervisor']),
-  email: z.union([z.literal(''), z.email('بريد غير صحيح')]).optional(),
-  password: z.union([z.literal(''), z.string().min(10, 'كلمة المرور 10 أحرف على الأقل').max(128)]).optional(),
   phone: z.union([z.literal(''), z.string().regex(/^[0-9+ ]{7,20}$/, 'رقم جوال غير صحيح')]).optional(),
   job_title: optText(120), specialty: optText(120), employee_no: optText(30),
-}).refine((v) => v.role === 'teacher' || (v.email && v.password), { message: 'الأدوار الإدارية تتطلب بريدًا وكلمة مرور', path: ['email'] });
+});
 export type UserForm = z.input<typeof userSchema>;
 
 export const loginSchema = z.object({
-  email: z.email('أدخلي بريدًا صحيحًا'),
+  national_id: nationalIdField,
   password: z.string().min(1, 'أدخلي كلمة المرور'),
 });
 
 export const codeSchema = z.object({
-  code: z.string().trim().transform((v) => v.toUpperCase().replace(/[\s\-_]/g, '')).pipe(z.string().regex(/^[A-HJ-NP-Z2-9]{12}$/, 'الرمز يتكون من 12 حرفًا/رقمًا')),
+  code: z.string().trim().transform((v) => v.toUpperCase().replace(/[\s\-_]/g, '')).pipe(z.string().regex(/^[A-HJ-NP-Z2-9]{8}$/, 'رمز التفعيل 8 أحرف/أرقام')),
 });
 
-export const setupSchema = z.object({
-  setup_token: z.string().min(32, 'رمز الإعداد غير صحيح'),
-  full_name: z.string().trim().min(3, 'الاسم مطلوب'),
-  school_name: z.string().trim().min(3, 'اسم المدرسة مطلوب').max(200),
-  email: z.email('بريد غير صحيح'),
-  password: z.string().min(10, '10 أحرف على الأقل').regex(/[A-Za-z]/, 'يجب أن تحتوي حرفًا').regex(/[0-9]/, 'يجب أن تحتوي رقمًا'),
+export const activateSchema = z.object({
+  national_id: nationalIdField,
+  code: codeSchema.shape.code,
+  password: passwordField,
   confirm: z.string(),
 }).refine((v) => v.password === v.confirm, { message: 'كلمتا المرور غير متطابقتين', path: ['confirm'] });
+
+export const setupSchema = z.object({
+  full_name: z.string().trim().min(3, 'الاسم مطلوب'),
+  national_id: nationalIdField,
+  job_title: z.enum(['مديرة المدرسة', 'رائدة النشاط']),
+  school_name: z.string().trim().min(3, 'اسم المدرسة مطلوب').max(200),
+  password: passwordField,
+  confirm: z.string(),
+}).refine((v) => v.password === v.confirm, { message: 'كلمتا المرور غير متطابقتين', path: ['confirm'] });
+
+export const changePasswordSchema = z.object({ password: passwordField, confirm: z.string() })
+  .refine((v) => v.password === v.confirm, { message: 'كلمتا المرور غير متطابقتين', path: ['confirm'] });
 
 export const linkSchema = z.object({ url: httpsUrl.refine((v) => v !== '', 'الرابط مطلوب'), caption: optText(500) });
 

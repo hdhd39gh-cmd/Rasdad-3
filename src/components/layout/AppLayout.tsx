@@ -8,6 +8,7 @@ import { useCurrentTerm, useSettings } from '@/hooks/useLookups';
 import { ROLE_LABELS } from '@/lib/constants';
 import { cx } from '@/components/ui/ui';
 import { NotificationsMenu } from './NotificationsMenu';
+import { ChangePassword } from './ChangePassword';
 import { formatHijri, weekdayName, formatGregorian } from '@/lib/dates';
 
 const PREF_KEY = 'sap-sidebar-collapsed';
@@ -88,6 +89,7 @@ export function AppLayout() {
               </p>
             </div>
             <NotificationsMenu />
+            <ChangePassword />
             <div className="hidden text-end sm:block">
               <p className="text-sm font-bold text-stone-800">{profile.full_name}</p>
               <p className="text-xs text-gold-700">{ROLE_LABELS[profile.role]}</p>

@@ -11,7 +11,7 @@ export type Occasion = 'national' | 'international' | 'religious' | 'school';
 
 export interface Profile {
   id: string; full_name: string; role: AppRole; job_title: string | null; specialty: string | null;
-  phone: string | null; email: string | null; employee_no: string | null; is_active: boolean; created_at: string;
+  phone: string | null; email: string | null; employee_no: string | null; is_active: boolean; created_at: string; activated_at?: string | null;
 }
 
 export interface SchoolSettings {

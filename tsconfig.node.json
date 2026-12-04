@@ -29,6 +29,6 @@
     "vitest.config.ts",
     "playwright.config.ts",
     "tests",
-    "supabase/functions/_shared/codes.ts"
+    "server"
   ]
 }

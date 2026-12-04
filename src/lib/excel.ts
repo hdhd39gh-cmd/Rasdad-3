@@ -79,7 +79,7 @@ export async function readExcel(file: File, headerMap: Record<string, string>, m
 
 /** خرائط عناوين قوالب الاستيراد (templates/*.xlsx) */
 export const TEACHER_IMPORT_MAP: Record<string, string> = {
-  'الاسم الكامل': 'full_name', 'الدور': 'role', 'البريد الإلكتروني': 'email', 'الجوال': 'phone',
+  'الاسم الكامل': 'full_name', 'رقم الهوية': 'national_id', 'الصلاحية': 'role', 'الدور': 'role', 'الجوال': 'phone',
   'المسمى الوظيفي': 'job_title', 'التخصص': 'specialty', 'الرقم الوظيفي': 'employee_no',
 };
 export const PROGRAM_IMPORT_MAP: Record<string, string> = {

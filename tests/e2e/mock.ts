@@ -31,23 +31,29 @@ export const REPORT = {
 
 type Who = typeof TEACHER | typeof OWNER;
 
-export async function mockSupabase(page: Page, opts: { who?: Who; perms?: string[]; loginFails?: boolean } = {}) {
+export async function mockSupabase(page: Page, opts: { who?: Who; perms?: string[]; loginFails?: boolean; firstRun?: boolean } = {}) {
   const who = opts.who ?? TEACHER;
   const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+  // العمليات الحساسة على خادم الموقع نفسه (/api)
+  await page.route('**/api/**', async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === '/api/password-login') {
+      return opts.loginFails ? json(route, { error: 'رقم الهوية أو كلمة المرور غير صحيحة (المتبقي 4 محاولات)', code: 'invalid_credentials' }, 401)
+        : json(route, { session: { access_token: fakeJwt(who.id), refresh_token: 'refresh-token' } });
+    }
+    if (p === '/api/activate') return json(route, { session: { access_token: fakeJwt(who.id), refresh_token: 'refresh-token' } });
+    if (p === '/api/bootstrap-admin') return json(route, { completed: !opts.firstRun });
+    return json(route, { error: 'غير موجود' }, 404);
+  });
   await page.route('http://localhost:54399/**', async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const p = url.pathname;
     const single = (req.headers()['accept'] ?? '').includes('vnd.pgrst.object');
     const one = (o: unknown) => json(route, single ? o : [o]);
-    if (p.startsWith('/functions/v1/password-login')) {
-      return opts.loginFails ? json(route, { error: 'البريد أو كلمة المرور غير صحيحة (المتبقي 4 محاولات)', code: 'invalid_credentials' }, 401)
-        : json(route, { session: { access_token: fakeJwt(who.id), refresh_token: 'refresh-token' } });
-    }
-    if (p.startsWith('/functions/v1/code-login')) return json(route, { session: { access_token: fakeJwt(who.id), refresh_token: 'refresh-token' } });
     if (p === '/auth/v1/user') return json(route, { id: who.id, aud: 'authenticated', role: 'authenticated', email: `${who.id}@test.invalid`, app_metadata: {}, user_metadata: {}, created_at: '2026-01-01' });
     if (p.startsWith('/auth/v1/logout')) return route.fulfill({ status: 204 });
-    if (p === '/rest/v1/rpc/public_branding') return json(route, { platform_name: SETTINGS.platform_name, school_name: SETTINGS.school_name, education_admin: SETTINGS.education_admin, setup_completed: true });
+    if (p === '/rest/v1/rpc/public_branding') return json(route, { platform_name: SETTINGS.platform_name, school_name: SETTINGS.school_name, education_admin: SETTINGS.education_admin, setup_completed: !opts.firstRun });
     if (p === '/rest/v1/rpc/refresh_due_notifications') return json(route, 0);
     if (p === '/rest/v1/profiles') return url.searchParams.get('id') ? one(who) : json(route, [TEACHER, OWNER]);
     if (p === '/rest/v1/role_permissions') return json(route, (opts.perms ?? []).map((k) => ({ permission_key: k })));
