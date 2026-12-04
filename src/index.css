@@ -1,0 +1,62 @@
+@import "tailwindcss";
+@import "@fontsource/tajawal/400.css";
+@import "@fontsource/tajawal/500.css";
+@import "@fontsource/tajawal/700.css";
+@import "@fontsource/tajawal/800.css";
+
+/* الهوية: أخضر بترولي داكن، أبيض، بيج فاتح، لمسات ذهبية وخمرية */
+@theme {
+  --font-sans: "Tajawal", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --color-brand-50: #eef7f8;
+  --color-brand-100: #d4ebee;
+  --color-brand-200: #a9d6dc;
+  --color-brand-300: #74b8c1;
+  --color-brand-400: #3f929f;
+  --color-brand-500: #23727f;
+  --color-brand-600: #165f6b;
+  --color-brand-700: #0f4c5c;
+  --color-brand-800: #0c3f4c;
+  --color-brand-900: #0b3440;
+  --color-brand-950: #062530;
+  --color-sand-50: #faf7f1;
+  --color-sand-100: #f3ede1;
+  --color-sand-200: #e8dfcc;
+  --color-gold-50: #faf5ec;
+  --color-gold-200: #e8d5b0;
+  --color-gold-400: #c9a66b;
+  --color-gold-500: #b08d57;
+  --color-gold-600: #957545;
+  --color-gold-700: #7a5f37;
+  --color-wine-50: #fbf0f2;
+  --color-wine-600: #8c2f45;
+  --color-wine-700: #74263a;
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body { @apply bg-sand-50 font-sans text-stone-900 antialiased; }
+:focus-visible { outline-offset: 2px; }
+input[type="date"], input[type="time"] { direction: rtl; text-align: right; }
+.tabular-nums { font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* ===== الطباعة على A4 ===== */
+@page { size: A4; margin: 12mm 10mm; }
+@media print {
+  html, body { background: #fff !important; }
+  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; font-size: 11pt; }
+  .no-print { display: none !important; }
+  .print-avoid, [data-pdf-block], h1, h2, h3, figure, img, tr { break-inside: avoid; page-break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; page-break-after: avoid; }
+  .print-break { break-before: page; page-break-before: always; }
+  a[href]::after { content: none !important; }
+}
+.official-doc { background: #fff; color: #111; }
+
+/* عناصر تظهر فقط في الطباعة وتصدير PDF (مثل الترويسة الرسمية) */
+.pdf-only { display: none; }
+.pdf-mode .pdf-only { display: block; }
+.pdf-mode .no-pdf { display: none !important; }
+@media print { .pdf-only { display: block; } }

@@ -1,0 +1,11 @@
+{
+  "name": "منصة إدارة النشاط المدرسي",
+  "short_name": "النشاط المدرسي",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f3ea",
+  "theme_color": "#0f4c5c",
+  "icons": [{ "src": "/logo.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
