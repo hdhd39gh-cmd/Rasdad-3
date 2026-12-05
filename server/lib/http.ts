@@ -1,3 +1,5 @@
+import { env } from './env.ts';
+
 // استجابات HTTP موحدة، CORS مقيد (الموقع والخادم على نفس النطاق في Render)، ومعالجة أخطاء مركزية برسائل عربية.
 
 export class HttpError extends Error {
@@ -11,7 +13,7 @@ export class HttpError extends Error {
 }
 
 function allowedOrigins(): string[] {
-  return (process.env['ALLOWED_ORIGINS'] ?? '')
+  return (env('ALLOWED_ORIGINS') ?? '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
@@ -20,7 +22,8 @@ function allowedOrigins(): string[] {
 export function corsHeaders(req: Request): Record<string, string> {
   const origin = req.headers.get('origin') ?? '';
   const list = allowedOrigins();
-  const allow = list.includes(origin) ? origin : list[0] ?? 'null';
+  // بدون قائمة محددة: نسمح لنفس الأصل الذي أرسل الطلب (الحماية الفعلية بالجلسة وRLS)
+  const allow = list.length === 0 ? origin || '*' : list.includes(origin) ? origin : list[0];
   return {
     'Access-Control-Allow-Origin': allow,
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -78,7 +81,7 @@ export function clientIp(req: Request): string {
 }
 
 export function requireEnv(name: string): string {
-  const v = process.env[name];
+  const v = env(name);
   if (!v) throw new Error(`متغير البيئة ${name} غير مضبوط`);
   return v;
 }

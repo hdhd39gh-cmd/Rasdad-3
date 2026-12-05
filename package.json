@@ -19,7 +19,8 @@
     "test:db": "bash tests/db/reset-db.sh && vitest run tests/db",
     "test:e2e": "playwright test --trace off",
     "test:all": "npm run test && npm run test:db",
-    "templates": "node scripts/generate-templates.mjs"
+    "templates": "node scripts/generate-templates.mjs",
+    "functions": "node scripts/build-functions.mjs"
   },
   "dependencies": {
     "@fontsource/tajawal": "^5.3.0",

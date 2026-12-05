@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # اختبار تدفق الحسابات كاملًا على خادم يعمل (npm start) متصل بـ Supabase حقيقي أو محلي (supabase start + db reset):
 # تسجيل مسؤولة المنصة ← إضافة معلمة ← تفعيل برمز ← دخول برقم الهوية ← رمز جديد لنسيان كلمة المرور ← القفل ← الاستيراد ← النسخ الاحتياطي
-# الاستخدام: BASE=http://localhost:3000 SUPABASE_URL=... SUPABASE_ANON_KEY=... bash tests/smoke/server-flow.sh
+# الاستخدام (Edge Functions): API=$SUPABASE_URL/functions/v1 SUPABASE_URL=... SUPABASE_ANON_KEY=... bash tests/smoke/server-flow.sh
+#            (خادم Node):     API=http://localhost:3000/api SUPABASE_URL=... SUPABASE_ANON_KEY=... bash tests/smoke/server-flow.sh
 set -uo pipefail
-B="${BASE:-http://localhost:3000}/api"
+B="${API:-${SUPABASE_URL}/functions/v1}"
 pass=0; fail=0
-post() { curl -s -X POST -H 'content-type: application/json' ${3:+-H "authorization: Bearer $3"} -d "$2" "$B/$1"; }
+post() { curl -s -X POST -H 'content-type: application/json' -H "apikey: $SUPABASE_ANON_KEY" -H "authorization: Bearer ${3:-$SUPABASE_ANON_KEY}" -d "$2" "$B/$1"; }
 field() { node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{const v=$1;process.stdout.write(String(v??''))}catch{}})"; }
 check() { if echo "$2" | grep -q -- "$3"; then echo "✓ $1"; pass=$((pass+1)); else echo "✗ $1 — $2"; fail=$((fail+1)); fi; }
 
-check "حالة الإعداد قبل التسجيل" "$(curl -s $B/bootstrap-admin)" '"completed":false'
+check "حالة الإعداد قبل التسجيل" "$(curl -s -H "apikey: $SUPABASE_ANON_KEY" -H "authorization: Bearer $SUPABASE_ANON_KEY" $B/bootstrap-admin)" '"completed":false'
 R=$(post bootstrap-admin '{"full_name":"هند المديرة","national_id":"1023456780","job_title":"مديرة المدرسة","school_name":"المدرسة الابتدائية الثانية","password":"Pass1234"}')
 check "تسجيل مسؤولة المنصة يعطي جلسة" "$R" '"access_token"'
 OWNER=$(echo "$R" | field 'JSON.parse(d).session.access_token')
@@ -28,9 +29,7 @@ R=$(post password-login '{"national_id":"١٠٩٩٩٩٩٩٩١","password":"Noura
 check "دخول المعلمة برقم الهوية (أرقام عربية)" "$R" '"access_token"'
 TEACHER=$(echo "$R" | field 'JSON.parse(d).session.access_token')
 check "المعلمة لا تضيف مستخدمات" "$(post manage-users '{"action":"create","user":{"full_name":"س ص ع","national_id":"1099999992","role":"teacher"}}' "$TEACHER")" 'forbidden'
-if [ -n "${SUPABASE_URL:-}" ]; then
-  check "المعلمة ترى رقم هويتها فقط" "$(curl -s -H "apikey: $SUPABASE_ANON_KEY" -H "authorization: Bearer $TEACHER" "$SUPABASE_URL/rest/v1/user_identities?select=national_id")" '^\[{"national_id":"1099999991"}\]$'
-fi
+check "المعلمة ترى رقم هويتها فقط" "$(curl -s -H "apikey: $SUPABASE_ANON_KEY" -H "authorization: Bearer $TEACHER" "$SUPABASE_URL/rest/v1/user_identities?select=national_id")" '^\[{"national_id":"1099999991"}\]$'
 R=$(post access-codes "{\"action\":\"issue\",\"profile_id\":\"$TID\"}" "$OWNER")
 check "رمز جديد عند نسيان كلمة المرور" "$R" '"code"'
 C2=$(echo "$R" | field 'JSON.parse(d).code')
@@ -49,6 +48,6 @@ check "المعطلة لا تدخل" "$(post password-login '{"national_id":"209
 check "النسخة الاحتياطية للمديرة" "$(post backup-export '{}' "$OWNER")" '"format":"school-activity-platform/v1"'
 check "النسخة الاحتياطية لا تحتوي تجزئة الرموز" "$(post backup-export '{}' "$OWNER" | grep -c code_hash)" '^0$'
 check "الاعتماد يتطلب رفع التوقيع أولًا" "$(post approve-report '{"report_id":"00000000-0000-4000-8000-000000000000"}' "$OWNER")" 'توقيعك'
-check "طلب بدون جلسة مرفوض" "$(post manage-users '{}')" 'unauthenticated'
+check "طلب بدون جلسة مستخدمة مرفوض" "$(post manage-users '{}')" 'unauthenticated\|انتهت الجلسة'
 echo "—— النتيجة: $pass ناجح، $fail فاشل"
 [ "$fail" -eq 0 ]

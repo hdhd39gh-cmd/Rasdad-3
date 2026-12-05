@@ -49,6 +49,13 @@ export async function mockSupabase(page: Page, opts: { who?: Who; perms?: string
     const req = route.request();
     const url = new URL(req.url());
     const p = url.pathname;
+    // وظائف Supabase (Edge Functions) للموقع الثابت
+    if (p === '/functions/v1/password-login') {
+      return opts.loginFails ? json(route, { error: 'رقم الهوية أو كلمة المرور غير صحيحة (المتبقي 4 محاولات)', code: 'invalid_credentials' }, 401)
+        : json(route, { session: { access_token: fakeJwt(who.id), refresh_token: 'refresh-token' } });
+    }
+    if (p === '/functions/v1/activate') return json(route, { session: { access_token: fakeJwt(who.id), refresh_token: 'refresh-token' } });
+    if (p === '/functions/v1/bootstrap-admin') return json(route, { completed: !opts.firstRun });
     const single = (req.headers()['accept'] ?? '').includes('vnd.pgrst.object');
     const one = (o: unknown) => json(route, single ? o : [o]);
     if (p === '/auth/v1/user') return json(route, { id: who.id, aud: 'authenticated', role: 'authenticated', email: `${who.id}@test.invalid`, app_metadata: {}, user_metadata: {}, created_at: '2026-01-01' });

@@ -27,7 +27,7 @@ enable_signup = false
 
 # مزود البريد يجب أن يبقى مفعّلًا: الحسابات الداخلية تستخدمه للدخول بكلمة المرور (الدخول الفعلي برقم الهوية)
 [auth.email]
-enable_signup = true
+enabled = true
 enable_confirmations = false
 
 [storage]

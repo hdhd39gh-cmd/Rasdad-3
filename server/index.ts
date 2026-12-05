@@ -97,6 +97,6 @@ const server = createServer(async (req, res) => {
   }
 });
 
-const missing = ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'ACCESS_CODE_PEPPER'].filter((k) => !process.env[k]);
+const missing = ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY'].filter((k) => !process.env[k]);
 if (missing.length) console.warn('[server] متغيرات ناقصة:', missing.join(', '));
 server.listen(PORT, () => console.log(`[server] يعمل على المنفذ ${PORT}`));

@@ -2,10 +2,11 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { HttpError, requireEnv, clientIp } from './http.ts';
 import { hashSecret } from './codes.ts';
+import { env } from './env.ts';
 
 let admin: SupabaseClient | null = null;
 
-/** عميل بصلاحية service_role — داخل خادم Render فقط، لا يصل للمتصفح أبدًا */
+/** عميل بصلاحية service_role — داخل الوظائف الخادمية فقط، لا يصل للمتصفح أبدًا */
 export function adminClient(): SupabaseClient {
   if (!admin) {
     admin = createClient(requireEnv('SUPABASE_URL'), requireEnv('SUPABASE_SERVICE_ROLE_KEY'), {
@@ -51,8 +52,10 @@ export function requirePerm(caller: Caller, perm: string) {
   if (!caller.permissions.has(perm)) throw new HttpError(403, 'لا تملكين صلاحية تنفيذ هذه العملية', 'forbidden');
 }
 
+/** الملح السري لتجزئة الرموز: ACCESS_CODE_PEPPER إن وُجد، وإلا يُشتق من مفتاح الخدمة
+ *  (المتوفر تلقائيًا في Supabase Edge Functions) — فلا يلزم ضبط أي سر يدويًا. */
 export function pepper(): string {
-  return requireEnv('ACCESS_CODE_PEPPER');
+  return env('ACCESS_CODE_PEPPER') || 'derived-from-service-key:' + requireEnv('SUPABASE_SERVICE_ROLE_KEY');
 }
 
 /** حد معدل عام: يرمي 429 عند التجاوز */

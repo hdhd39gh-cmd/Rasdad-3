@@ -2,10 +2,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { generateAccessCode, hashSecret, codeHint } from './codes.ts';
 import { pepper, settings } from './supabase.ts';
+import { env } from './env.ts';
 
 /** Supabase Auth يتطلب بريدًا؛ نستخدم بريدًا داخليًا لا يُرسل إليه شيء، والدخول الفعلي برقم الهوية */
 export function internalEmail(): string {
-  const domain = process.env.STAFF_EMAIL_DOMAIN || 'staff.example.org';
+  const domain = env('STAFF_EMAIL_DOMAIN') || 'staff.example.org';
   return `u-${crypto.randomUUID()}@${domain}`;
 }
 

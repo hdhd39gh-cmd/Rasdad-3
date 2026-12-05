@@ -1,23 +1,36 @@
-# نشر المنصة على Render كخدمة ويب واحدة (الموقع + العمليات الحساسة على /api)
-# Render ← New ← Blueprint ← اختاري المستودع، أو New ← Web Service بنفس الإعدادات أدناه.
+# نشر المنصة على Render كموقع ثابت (Static Site)
+# العمليات الحساسة تعمل في Supabase Edge Functions (مجلد supabase/functions)
 services:
   - type: web
     name: school-activity-platform
-    runtime: node
-    plan: free
+    runtime: static
     buildCommand: npm ci && npm run build
-    startCommand: npm start
-    healthCheckPath: /healthz
+    staticPublishPath: dist
     envVars:
       - key: NODE_VERSION
         value: "22"
-      # من Supabase ← Project Settings ← API
-      - key: SUPABASE_URL
+      # من Supabase ← Project Settings ← API (المفتاح العام فقط)
+      - key: VITE_SUPABASE_URL
         sync: false
-      - key: SUPABASE_ANON_KEY
+      - key: VITE_SUPABASE_ANON_KEY
         sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY   # سري: يبقى في Render فقط
-        sync: false
-      # يُولَّد تلقائيًا — لا تكتبيه بنفسك
-      - key: ACCESS_CODE_PEPPER          # لا تغيّريه بعد إصدار رموز المعلمات
-        generateValue: true
+    headers:
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=63072000; includeSubDomains
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

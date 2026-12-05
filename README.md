@@ -4,10 +4,11 @@
 
 - **الواجهة:** React 19 + TypeScript + Vite 8 + Tailwind CSS 4 + React Hook Form + Zod + TanStack Query + Recharts + Lucide
 - **قاعدة البيانات:** Supabase (PostgreSQL + Auth + Storage)
-- **الخادم والاستضافة:** خدمة ويب واحدة على Render (Node 22) تقدّم الموقع والعمليات الحساسة على `/api`
+- **الاستضافة:** موقع ثابت (Static Site) على Render
+- **العمليات الحساسة:** 8 وظائف Supabase Edge Functions (كل وظيفة ملف واحد يُلصق من لوحة Supabase)
 - **الأمان:** RLS على كل جدول، العمليات الحساسة في الخادم فقط، رموز مخزنة كتجزئة فقط، قفل تدريجي، سجل تدقيق
 
-> **التشغيل باختصار:** GitHub ← تنفيذ ملف SQL واحد في Supabase ← خدمة ويب في Render بثلاث قيم من Supabase. لا يحتاج سطر أوامر.
+> **التشغيل باختصار:** GitHub ← ملفات SQL في Supabase ← لصق 8 وظائف في لوحة Supabase ← Static Site في Render بقيمتين. لا يحتاج سطر أوامر ولا أسرارًا إضافية.
 
 ---
 
@@ -39,7 +40,7 @@
 school-activity-platform/
 ├── index.html                     # صفحة HTML (RTL + CSP تُحقن عند البناء)
 ├── package.json  vite.config.ts  tsconfig*.json  vitest.config.ts  playwright.config.ts
-├── render.yaml                    # نشر الموقع والخادم على Render (Web Service واحدة)
+├── render.yaml                    # نشر الموقع على Render (Static Site + ترويسات أمان)
 ├── .env.example                   # متغيرات بدون أسرار
 ├── public/                        # الشعار، manifest، قوالب Excel للتنزيل
 ├── templates/                     # قوالب Excel للاستيراد (معلمات/برامج/مؤشرات)
@@ -53,12 +54,14 @@ school-activity-platform/
 │   └── pages/       31 صفحة (الأقسام الثمانية عشر + الدخول والإعداد والتحقق والاستبانة والتقرير الرسمي…)
 ├── supabase/
 │   ├── config.toml
-│   ├── migrations/  11 ملف SQL مرتبة وقابلة لإعادة التشغيل
+│   ├── migrations/  12 ملف SQL مرتبة وقابلة لإعادة التشغيل
+│   ├── functions/   8 وظائف جاهزة للصق (ملف index.ts واحد لكل وظيفة، مولدة من server/api)
 │   └── seed.sql     بيانات تجريبية غير حساسة
 ├── server/
-│   ├── index.ts     خادم Node: يقدّم الموقع ويوجه /api
-│   ├── api/         8 عمليات حساسة (الإعداد، الدخول، المستخدمات، الرموز، الاعتماد، الاستبانة، النسخ الاحتياطي)
-│   └── lib/         HTTP، عميل Supabase الخادمي، الرموز والتجزئة
+│   ├── api/         مصدر الوظائف الثماني (الإعداد، الدخول، التفعيل، المستخدمات، الرموز، الاعتماد، الاستبانة، النسخ الاحتياطي)
+│   ├── lib/         HTTP، عميل Supabase الخادمي، الرموز والتجزئة
+│   └── index.ts     خادم Node اختياري (بديل للوظائف)
+├── scripts/build-functions.mjs  # npm run functions: يولد supabase/functions من server/api
 └── tests/
     ├── unit/        اختبارات الوحدة والواجهة (Vitest + Testing Library)
     ├── db/          اختبارات تكامل RLS وسير الاعتماد (Postgres حقيقي)
@@ -117,7 +120,7 @@ erDiagram
 - المعلمة لا تعدل التقرير إلا في «مسودة» أو «معاد للتعديل» (RLS + مشغل يمنع تغيير الحالة مباشرة).
 - `return_report` يتطلب سببًا (5 أحرف+) ويرسل تنبيهًا للمعلمة.
 - `recommend_report` يسجل توقيع رائدة النشاط.
-- **الاعتماد النهائي** عبر الخادم `/api/approve-report` فقط؛ الدالة `approve_report_final` لا يستدعيها إلا `service_role` بعد التحقق من هوية المديرة وتوقيعها، وتولد رمز التحقق QR.
+- **الاعتماد النهائي** عبر الوظيفة `approve-report` فقط؛ الدالة `approve_report_final` لا يستدعيها إلا `service_role` بعد التحقق من هوية المديرة وتوقيعها، وتولد رمز التحقق QR.
 - الختم يظهر في PDF بعد الاعتماد النهائي فقط (قابل للإيقاف من إعدادات PDF).
 
 ### الأدوار والصلاحيات (بدون كلمات مرور)
@@ -159,39 +162,54 @@ select (select count(*) from pg_tables where schemaname='public') tables,
 ```
 النتيجة المتوقعة: `32 | 73 | 4`.
 
-### الخطوة 3: Render
-1. **New ← Web Service** واربطي المستودع (أو **New ← Blueprint** فيقرأ `render.yaml` تلقائيًا).
+### الخطوة 3: وظائف Supabase (من اللوحة، دون سطر أوامر)
+لكل وظيفة من الثماني في مجلد `supabase/functions/`:
+
+`access-codes` ، `activate` ، `approve-report` ، `backup-export` ، `bootstrap-admin` ، `impact-survey` ، `manage-users` ، `password-login`
+
+1. Supabase ← **Edge Functions** ← **Deploy a new function** ← **Via Editor**.
+2. اسم الوظيفة: **نفس اسم المجلد تمامًا** (مثل `password-login`).
+3. احذفي الكود الافتراضي، والصقي محتوى `supabase/functions/<الاسم>/index.ts` كاملًا.
+4. **Deploy function**.
+5. افتحي الوظيفة ← **Details** (أو Settings) ← أوقفي **Enforce JWT Verification** (Verify JWT) ← **Save**. الوظائف تتحقق من الجلسة بنفسها، وبعضها يُستدعى قبل الدخول.
+
+لا تحتاج الوظائف أي أسرار: Supabase يوفر لها `SUPABASE_URL` و`SUPABASE_ANON_KEY` و`SUPABASE_SERVICE_ROLE_KEY` تلقائيًا، ويُشتق ملح تجزئة الرموز من مفتاح الخدمة.
+اختياري للتشديد: Edge Functions ← **Secrets** ← `ALLOWED_ORIGINS` = رابط موقعك.
+
+### الخطوة 4: Render (Static Site)
+1. **New ← Static Site** واربطي المستودع.
 2. الإعدادات:
 
 | الخانة | القيمة |
 |---|---|
-| Runtime | Node |
 | Root Directory | فارغة |
 | Build Command | `npm ci && npm run build` |
-| Start Command | `npm start` |
-| Instance Type | Free |
+| Publish Directory | `dist` |
 
 3. **Environment Variables**:
 
 | المتغير | القيمة |
 |---|---|
 | `NODE_VERSION` | `22` |
-| `SUPABASE_URL` | Project URL |
-| `SUPABASE_ANON_KEY` | مفتاح anon |
-| `SUPABASE_SERVICE_ROLE_KEY` | مفتاح service_role (سري) |
-| `ACCESS_CODE_PEPPER` | اضغطي **Generate** — لا تغيّريه بعد إصدار رموز المعلمات |
+| `VITE_SUPABASE_URL` | Project URL |
+| `VITE_SUPABASE_ANON_KEY` | مفتاح anon (العام) |
 
-4. **Deploy**. بعد اكتمال النشر يعمل الموقع على رابط مثل `https://school-activity-platform.onrender.com`.
-5. في Supabase ← **Authentication ← URL Configuration** ضعي الرابط في **Site URL**.
+4. بعد الإنشاء: **Redirects/Rewrites** ← Source `/*` ← Destination `/index.html` ← Action **Rewrite** ← Save.
+5. **Manual Deploy ← Deploy latest commit** إن لم يبدأ تلقائيًا. بعد **Live** افتحي الرابط وسجّلي فورًا كمسؤولة المنصة.
+6. في Supabase ← **Authentication ← URL Configuration** ضعي الرابط في **Site URL**.
 
-> `service_role` يبقى في متغيرات Render فقط ويستخدمه الخادم؛ لا يصل للمتصفح ولا يُرفع للمستودع.
+> لا يوضع مفتاح `service_role` في Render إطلاقًا؛ هو داخل Supabase فقط.
+
+### بديل: خادم Node بدل الوظائف
+إن فضّلتِ Render **Web Service**: Build `npm ci && VITE_API_BASE=/api npm run build`، Start `npm start`، والمتغيرات `SUPABASE_URL` و`SUPABASE_ANON_KEY` و`SUPABASE_SERVICE_ROLE_KEY`.
 
 ## 6) التشغيل المحلي (للمطورين)
 ```bash
 npm install
-cp .env.example .env        # ضعي قيم Supabase
-npm run build && npm start  # http://localhost:3000
-# أو للتطوير: npm run dev:server في نافذة و npm run dev في أخرى (http://localhost:5173)
+npx supabase start && npx supabase db reset   # Supabase محلي + الجداول + الوظائف
+cp .env.example .env                          # VITE_SUPABASE_URL و VITE_SUPABASE_ANON_KEY من مخرجات supabase start
+npm run dev                                   # http://localhost:5173
+npm run functions                             # بعد تعديل server/api: إعادة توليد supabase/functions
 ```
 
 ## 7) الدخول والحسابات (مثل منصة مدار)
@@ -218,7 +236,8 @@ npm run build && npm start  # http://localhost:3000
 > **مهم:** في Supabase ← Authentication ← Sign In / Providers، أوقفي **Allow new users to sign up** فقط، واتركي مزود **Email** مفعّلًا (الحسابات تستخدمه داخليًا لكلمات المرور؛ لا يُرسل أي بريد).
 
 ## 8) ملاحظات الاستضافة المجانية
-- خدمة Render المجانية تتوقف بعد 15 دقيقة بلا زيارات، وأول فتح بعدها يأخذ نحو دقيقة.
+- الموقع الثابت على Render لا يتوقف ولا يتأخر في الفتح.
+- الخطة المجانية في Supabase تشمل 500 ألف استدعاء للوظائف شهريًا، وهو أكثر من كافٍ لمدرسة.
 - مشروع Supabase المجاني يتوقف بعد أسبوع بلا استخدام ويعود بزر **Restore**.
 - الخطط المدفوعة تمنع التوقف وتوفر نسخًا احتياطية يومية.
 
@@ -259,9 +278,10 @@ npm test                     # 75 اختبار وحدة وواجهة (Vitest + j
 export TEST_DATABASE_URL=postgres://postgres@localhost:54329/sap_test
 npm run test:db              # 40 اختبار تكامل (ينشئ القاعدة ويطبق migrations مرتين)
 npm run test:e2e             # 14 اختبار Playwright (سطح المكتب + الجوال)
-# على خادم يعمل متصل بـ Supabase فارغ (supabase start ثم supabase db reset ثم npm start):
-BASE=http://localhost:3000 SUPABASE_URL=... SUPABASE_ANON_KEY=... bash tests/smoke/server-flow.sh   # 26 فحصًا لتدفق الحسابات
-BASE=http://localhost:3000 node tests/smoke/ui-flow.mjs                                            # المتصفح الكامل بلا محاكاة
+# على Supabase فارغ (supabase start ثم supabase db reset):
+SUPABASE_URL=... SUPABASE_ANON_KEY=... bash tests/smoke/server-flow.sh   # 26 فحصًا لتدفق الحسابات على الوظائف
+npm run build && npx vite preview --port 4180 &
+BASE=http://localhost:4180 node tests/smoke/ui-flow.mjs                  # المتصفح الكامل على الموقع الثابت بلا محاكاة
 ```
 
 ما تغطيه الاختبارات:
@@ -279,14 +299,14 @@ BASE=http://localhost:3000 node tests/smoke/ui-flow.mjs                         
 
 ## 11) ملاحظات الأمان
 
-- لا يوجد `service_role` في الواجهة أو المستودع؛ يُستخدم داخل خادم Render فقط (متغير بيئة).
+- لا يوجد `service_role` في الواجهة أو المستودع أو Render؛ تستخدمه وظائف Supabase فقط (يوفره Supabase لها تلقائيًا).
 - كل الجداول عليها RLS، و anon لا يصل لأي بيانات (عدا `verify_report` التي تعيد بيانات مختصرة غير شخصية، و `public_branding` لاسم المدرسة).
 - الدور يُقرأ من `profiles` عبر `auth.uid()`؛ مشغلات تمنع تغيير الدور أو حالة التقرير بطلب مباشر من المتصفح.
 - رموز التفعيل: SHA-256 مع pepper سري، تظهر مرة واحدة، تُستخدم مرة واحدة، قابلة للإلغاء، وتنتهي بعد مدة.
 - رقم الهوية في جدول مستقل لا تقرؤه إلا صاحبته أو من تدير المستخدمات، ولا يُكتب إلا من الخادم.
 - قفل تدريجي وتسجيل محاولات الدخول (بتجزئة المعرّف وعنوان IP)، وحدود معدل للدخول وإصدار الرموز والاعتماد والاستبانة.
-- CSP مقيدة بنطاق Supabase، الموقع والخادم على نفس النطاق، HTTPS إلزامي في Render (HSTS) مع ترويسات أمان من الخادم.
-- التحقق من المدخلات في الواجهة (Zod) والخادم (Zod في `/api` + قيود CHECK في قاعدة البيانات)، والنصوص تُنظف من HTML، والروابط `https` فقط.
+- CSP مقيدة بنطاق Supabase، CORS قابل للتقييد بـ `ALLOWED_ORIGINS`، HTTPS إلزامي في Render (HSTS) مع ترويسات أمان من `render.yaml`.
+- التحقق من المدخلات في الواجهة (Zod) والوظائف (Zod + قيود CHECK في قاعدة البيانات)، والنصوص تُنظف من HTML، والروابط `https` فقط.
 - الملفات: فحص الامتداد وMIME والتوقيع الثنائي والحجم، مع قيود Buckets في الخادم، وأسماء عشوائية في المسار.
 - السجلات لا تحتوي كلمات مرور أو رموز أو بيانات شخصية كاملة؛ سجل التدقيق يحفظ أسماء الحقول المعدلة وقيم الحالة فقط.
 

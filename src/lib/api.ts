@@ -1,6 +1,10 @@
-// استدعاء العمليات الحساسة على خادم الموقع (/api) مع إعادة محاولة آمنة عند انقطاع الشبكة (للقراءة فقط)
+// استدعاء العمليات الحساسة (Supabase Edge Functions افتراضيًا، أو خادم Node عند VITE_API_BASE=/api)
+// مع إعادة محاولة آمنة عند انقطاع الشبكة (للقراءة فقط)
 import { supabase } from './supabase';
+import { env } from './env';
 import { AppError, isNetworkError } from './errors';
+
+const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) || `${env.supabaseUrl}/functions/v1`;
 
 async function sleep(ms: number) {
   await new Promise((r) => setTimeout(r, ms));
@@ -9,9 +13,10 @@ async function sleep(ms: number) {
 export async function callFunction<T = unknown>(name: string, body?: unknown, opts: { method?: 'GET' | 'POST'; query?: Record<string, string>; retries?: number; auth?: boolean } = {}): Promise<T> {
   const method = opts.method ?? 'POST';
   const retries = opts.retries ?? (method === 'GET' ? 2 : 0);
-  const url = new URL(`/api/${name}`, window.location.origin);
+  const url = new URL(`${API_BASE.replace(/\/$/, '')}/${name}`, window.location.origin);
   Object.entries(opts.query ?? {}).forEach(([k, v]) => url.searchParams.set(k, v));
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  // apikey + Authorization مطلوبان لبوابة Supabase؛ المفتاح العام فقط عند عدم وجود جلسة
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', apikey: env.supabaseAnonKey, Authorization: `Bearer ${env.supabaseAnonKey}` };
   if (opts.auth !== false) {
     const { data } = await supabase.auth.getSession();
     if (data.session?.access_token) headers.Authorization = `Bearer ${data.session.access_token}`;
